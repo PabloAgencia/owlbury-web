@@ -1,0 +1,373 @@
+/* Sudoku (Owlby Puzzles). Todo con prefijo .su- */
+.su-wrap {
+  --su-user: #2F5BD3;
+  --su-line: #2B3658;
+  --su-thin: #DCCDA8;
+  --su-hl: #F6EACB;
+  --su-same: #F3D58E;
+  --su-wrongbg: #FCE1DB;
+  height: 100%;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 12px calc(14px + env(safe-area-inset-bottom, 0px));
+  container-type: inline-size;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  font-family: var(--font-ui);
+}
+
+/* ---------- Tablero ---------- */
+.su-boardbox {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+/* El hueco sobrante se reparte arriba y abajo (transform: no altera el tamaño medido) */
+.su-board, .su-tools, .su-pad { transform: translateY(calc(var(--su-lift, 0px) * -1)); }
+.su-board {
+  position: relative;
+  box-sizing: border-box;
+  padding: 8px;
+  border-radius: var(--r, 18px);
+  background:
+    radial-gradient(120% 90% at 30% 0%, #FFFDF6 0%, var(--cream) 70%),
+    var(--cream);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .7) inset,
+    0 18px 40px rgba(0, 0, 0, .45),
+    0 4px 12px rgba(0, 0, 0, .25),
+    0 0 0 1px rgba(242, 184, 75, .25);
+}
+.su-grid {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--su-line);
+}
+.su-box {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--su-thin);
+  min-width: 0;
+  min-height: 0;
+}
+.su-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  cursor: pointer;
+  transition: background-color .2s ease, box-shadow .2s ease;
+}
+.su-cell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 0;
+}
+.su-val {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-fun);
+  font-size: calc(var(--su-cell, 40px) * .64);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--su-user);
+  pointer-events: none;
+}
+.su-given .su-val { color: var(--ink); font-weight: 600; }
+.su-hinted .su-val { color: var(--violet); text-shadow: 0 0 10px rgba(123, 108, 246, .35); }
+.su-wrong { background: var(--su-wrongbg); }
+.su-wrong .su-val { color: var(--coral); }
+
+/* Resaltados */
+.su-hl { background: var(--su-hl); }
+.su-same { background: var(--su-same); }
+.su-hl.su-wrong { background: var(--su-wrongbg); }
+.su-same.su-wrong { background: #F8C9BF; }
+.su-sel {
+  background: var(--sel, #FBE3A6);
+  box-shadow: inset 0 0 0 3px var(--gold-2);
+  z-index: 2;
+}
+.su-sel.su-wrong { background: #FAD0C7; box-shadow: inset 0 0 0 3px var(--coral); }
+/* número incorrecto: además del coral, subrayado ondulado (no depender solo del color) */
+.su-wrong .su-val { text-decoration: underline wavy var(--coral) 2px; text-underline-offset: 3px; }
+
+/* ---------- Accesibilidad ---------- */
+/* foco de teclado en una celda: doble anillo oscuro + blanco, se ve sobre cualquier fondo */
+.su-cell:focus { outline: none; }
+.su-cell:focus-visible {
+  outline: 3px solid transparent; /* para el modo de alto contraste de Windows */
+  box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 6px #FFFFFF;
+  z-index: 5;
+}
+/* filas para el lector de pantalla (aria-owns): no ocupan sitio */
+.su-rows { position: absolute; width: 0; height: 0; overflow: hidden; }
+/* texto solo para lectores de pantalla */
+.su-sr {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Notas (lápiz) */
+.su-notes {
+  position: absolute;
+  inset: 5%;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  pointer-events: none;
+}
+.su-notes span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-fun);
+  font-weight: 600;
+  font-size: calc(var(--su-cell, 40px) * .3);
+  line-height: 1;
+  color: #4E5880;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(.3);
+  transition: opacity .15s ease, transform .2s cubic-bezier(.3, 1.6, .5, 1), background-color .2s;
+}
+.su-notes span.su-on { opacity: 1; transform: none; }
+.su-has .su-notes { display: none; }
+.su-board[data-d="1"] .su-notes span:nth-child(1).su-on,
+.su-board[data-d="2"] .su-notes span:nth-child(2).su-on,
+.su-board[data-d="3"] .su-notes span:nth-child(3).su-on,
+.su-board[data-d="4"] .su-notes span:nth-child(4).su-on,
+.su-board[data-d="5"] .su-notes span:nth-child(5).su-on,
+.su-board[data-d="6"] .su-notes span:nth-child(6).su-on,
+.su-board[data-d="7"] .su-notes span:nth-child(7).su-on,
+.su-board[data-d="8"] .su-notes span:nth-child(8).su-on,
+.su-board[data-d="9"] .su-notes span:nth-child(9).su-on {
+  background: var(--gold);
+  color: var(--ink);
+}
+.su-notes span.su-note-in { animation: su-notein .3s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes su-notein { 0% { transform: scale(.2); } 70% { transform: scale(1.35); } 100% { transform: none; } }
+
+/* ---------- Animaciones de casilla ---------- */
+/* Acierto */
+.su-pop { z-index: 3; }
+.su-pop .su-val { animation: su-pop .42s cubic-bezier(.3, 1.7, .5, 1); }
+.su-pop::after {
+  background: radial-gradient(circle, rgba(242, 184, 75, .8) 0%, rgba(242, 184, 75, 0) 70%);
+  animation: su-flash .55s ease-out;
+}
+@keyframes su-pop { 0% { transform: scale(.3); opacity: .3; } 100% { transform: none; opacity: 1; } }
+@keyframes su-flash { 0% { opacity: 1; transform: scale(.5); } 100% { opacity: 0; transform: scale(1.6); } }
+
+/* Error */
+.su-shake { animation: su-shake .42s ease; }
+@keyframes su-shake {
+  0%, 100% { transform: none; } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); } 80% { transform: translateX(2px); }
+}
+.su-bad::after { background: rgba(239, 111, 94, .45); animation: su-fade .6s ease-out; }
+.su-conflict::after { background: rgba(239, 111, 94, .38); animation: su-blink 1s ease; }
+.su-conflict .su-val { animation: su-thump .5s ease 2; }
+@keyframes su-fade { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes su-blink { 0%, 50% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@keyframes su-thump { 50% { transform: scale(1.18); } }
+
+/* Borrar y deshacer */
+.su-erased::after { background: rgba(138, 144, 166, .3); animation: su-fade .4s ease-out; }
+.su-undo::after { background: rgba(127, 182, 133, .45); animation: su-fade .5s ease-out; }
+
+/* Fila/columna/caja completa: onda dorada */
+.su-glow { z-index: 3; }
+.su-glow::after {
+  background: linear-gradient(135deg, rgba(255, 233, 160, 1), rgba(242, 184, 75, .85));
+  box-shadow: 0 0 14px rgba(242, 184, 75, .9);
+  animation: su-glow .8s ease-out var(--su-d, 0ms) both;
+}
+.su-glow .su-val { animation: su-bump .6s ease var(--su-d, 0ms) both; }
+@keyframes su-glow { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes su-bump { 0%, 100% { transform: none; } 40% { transform: scale(1.28); } }
+
+/* Número terminado (los 9 colocados): latido verde salvia en todos */
+.su-digit { z-index: 3; }
+.su-digit::after {
+  background: radial-gradient(circle, rgba(127, 182, 133, .85) 0%, rgba(127, 182, 133, .2) 70%);
+  animation: su-glow .9s ease-out var(--su-d, 0ms) both;
+}
+.su-digit .su-val { animation: su-bump .6s ease var(--su-d, 0ms) both; }
+
+/* Pista: brillo violeta y número que cae con rebote */
+.su-hint-anim { z-index: 4; }
+.su-hint-anim::after {
+  background: radial-gradient(circle, rgba(123, 108, 246, .85) 0%, rgba(123, 108, 246, .25) 55%, rgba(123, 108, 246, 0) 75%);
+  box-shadow: inset 0 0 0 3px var(--violet), 0 0 18px rgba(123, 108, 246, .8);
+  animation: su-hglow 1.2s ease-out;
+}
+.su-hint-anim .su-val { animation: su-drop .75s cubic-bezier(.25, 1.4, .5, 1) both; }
+@keyframes su-hglow { 0% { opacity: 0; transform: scale(.4); } 25% { opacity: 1; transform: scale(1.15); } 60% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes su-drop {
+  0% { transform: translateY(-160%) scale(1.5); opacity: 0; }
+  45% { transform: translateY(10%) scale(.92); opacity: 1; }
+  70% { transform: translateY(-8%) scale(1.05); }
+  100% { transform: none; opacity: 1; }
+}
+
+/* Victoria: ola diagonal */
+.su-win { z-index: 3; }
+.su-win::after {
+  background: linear-gradient(135deg, #FFEBA6, var(--gold));
+  animation: su-glow 1s ease-out var(--su-d, 0ms) both;
+}
+.su-win .su-val { animation: su-winpop .9s cubic-bezier(.3, 1.6, .5, 1) var(--su-d, 0ms) both; }
+@keyframes su-winpop { 0%, 100% { transform: none; } 35% { transform: scale(1.4) rotate(-8deg); } 60% { transform: scale(.95) rotate(3deg); } }
+
+/* ---------- Botones de herramientas ---------- */
+.su-tools {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.su-tool {
+  min-height: 60px;
+  border: 0;
+  border-radius: 14px;
+  padding: 6px 4px;
+  background: rgba(255, 244, 220, .08);
+  box-shadow: inset 0 0 0 1px rgba(255, 244, 220, .12);
+  color: var(--cream);
+  font-family: var(--font-ui);
+  font-weight: 800;
+  font-size: calc(var(--fs, 18px) * .8);
+  line-height: 1.1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: transform .12s ease, background-color .2s ease, color .2s ease, box-shadow .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.su-tool svg {
+  width: 26px; height: 26px;
+  fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+}
+.su-tool:hover { background: rgba(255, 244, 220, .14); }
+.su-tool:active { transform: scale(.93); }
+.su-tool:focus-visible, .su-key:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.su-tool--on, .su-tool--on:hover {
+  background: var(--gold);
+  color: var(--ink);
+  box-shadow: 0 4px 16px rgba(242, 184, 75, .45);
+}
+
+/* ---------- Teclado numérico ---------- */
+.su-pad {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding-bottom: 3px;
+}
+.su-key {
+  flex: 0 0 calc((100% - 8 * 8px) / 9);
+  height: 66px;
+  min-width: 48px;
+  border: 0;
+  border-radius: 14px;
+  padding: 0;
+  position: relative;
+  background: linear-gradient(180deg, #FFFBF0, var(--cream));
+  color: var(--ink);
+  font-family: var(--font-fun);
+  cursor: pointer;
+  box-shadow: 0 3px 0 #D6C29A, 0 6px 14px rgba(0, 0, 0, .28);
+  transition: transform .12s ease, box-shadow .12s ease, opacity .35s ease, background .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+@container (max-width: 500px) {
+  .su-key { flex-basis: calc((100% - 4 * 8px) / 5); }
+}
+.su-key-n {
+  font-size: calc(var(--fs, 18px) * 1.8);
+  font-weight: 600;
+  line-height: 1;
+  transition: color .2s ease;
+}
+.su-key-c {
+  position: absolute;
+  right: 8px;
+  bottom: 5px;
+  font-family: var(--font-ui);
+  font-weight: 800;
+  font-size: calc(var(--fs, 18px) * .72);
+  line-height: 1;
+  color: var(--muted);
+}
+.su-key:hover { background: #FFFDF7; }
+.su-key:active { transform: translateY(3px); box-shadow: 0 0 0 #D6C29A, 0 3px 8px rgba(0, 0, 0, .25); }
+.su-key--active, .su-key--active:hover {
+  background: linear-gradient(180deg, #FFD77E, var(--gold));
+  box-shadow: 0 3px 0 var(--gold-2), 0 0 0 3px rgba(242, 184, 75, .35), 0 6px 16px rgba(242, 184, 75, .4);
+}
+.su-pad--notes .su-key { background: linear-gradient(180deg, #F7F5FF, #ECE8FF); box-shadow: 0 3px 0 #C9C1F5, 0 6px 14px rgba(0, 0, 0, .28); }
+.su-pad--notes .su-key-n { color: var(--violet); }
+.su-key--done {
+  opacity: .25;
+  transform: scale(.9);
+  box-shadow: none;
+}
+.su-key--done:active { transform: scale(.88); }
+.su-key--finish { animation: su-keydone .7s ease; }
+@keyframes su-keydone {
+  0% { opacity: 1; transform: scale(1); background: var(--cream); }
+  30% { opacity: 1; transform: scale(1.18); background: var(--gold); box-shadow: 0 0 20px rgba(242, 184, 75, .8); }
+  100% { opacity: .25; transform: scale(.9); }
+}
+
+/* Texto flotante del juego (si el shell lo usa con esta clase) */
+.su-float { font-family: var(--font-fun); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .su-cell::after, .su-val, .su-key { animation-duration: .01ms !important; animation-delay: 0s !important; }
+}
+/* "Animaciones y partículas" apagado en los ajustes de la app */
+:root[data-motion="off"] .su-wrap *,
+:root[data-motion="off"] .su-wrap *::before,
+:root[data-motion="off"] .su-wrap *::after {
+  animation-duration: .01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+}
